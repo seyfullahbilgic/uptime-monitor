@@ -7,7 +7,7 @@
   "crons": [
     {
       "path": "/api/cron/run-checks",
-      "schedule": "0 */12 * * *"
+      "schedule": "0 9 * * *"
     }
   ],
   "env": {
