@@ -1,0 +1,13 @@
+{
+  "name": "uptime-watch",
+  "version": "1.0.0",
+  "description": "Self-hosted uptime monitoring - UptimeRobot alternative",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "nodemailer": "^6.9.8"
+  }
+}

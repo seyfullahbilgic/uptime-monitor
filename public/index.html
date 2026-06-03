@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UptimeWatch — Site İzleme</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-icon">◈</span>
+        <span class="logo-text">UptimeWatch</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#" class="nav-item active" data-page="dashboard">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </a>
+        <a href="#" class="nav-item" data-page="monitors">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+          Monitörler
+        </a>
+        <a href="#" class="nav-item" data-page="incidents">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          İncidentler
+        </a>
+        <a href="status.html" class="nav-item" target="_blank">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Genel Durum
+        </a>
+      </nav>
+      <div class="sidebar-admin" id="adminSection" style="display:none">
+        <button class="btn-add-monitor" onclick="openAddMonitor()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Monitör Ekle
+        </button>
+      </div>
+      <div class="sidebar-footer">
+        <button class="btn-login" id="loginBtn" onclick="toggleLogin()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><polyline points="10,17 15,12 10,7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          <span id="loginLabel">Admin Girişi</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <!-- Dashboard Page -->
+      <section id="page-dashboard" class="page active">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" id="overallStatus">Yükleniyor...</h1>
+            <p class="page-sub" id="lastUpdate"></p>
+          </div>
+          <button class="btn-refresh" onclick="loadAll()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23,4 23,10 17,10"/><path d="M20.49,15a9,9,0,1,1-2.12-9.36L23,10"/></svg>
+            Yenile
+          </button>
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-card"><div class="stat-label">Toplam</div><div class="stat-val" id="st-total">—</div></div>
+          <div class="stat-card"><div class="stat-label">Çevrimiçi</div><div class="stat-val up" id="st-up">—</div></div>
+          <div class="stat-card"><div class="stat-label">Çevrimdışı</div><div class="stat-val down" id="st-down">—</div></div>
+          <div class="stat-card"><div class="stat-label">Ort. Uptime</div><div class="stat-val" id="st-uptime">—</div></div>
+          <div class="stat-card"><div class="stat-label">Ort. Yanıt</div><div class="stat-val" id="st-resp">—</div></div>
+        </div>
+
+        <div class="section-title">Tüm Monitörler</div>
+        <div class="monitor-list" id="dashMonitorList"></div>
+      </section>
+
+      <!-- Monitors Page -->
+      <section id="page-monitors" class="page">
+        <div class="page-header">
+          <div><h1 class="page-title">Monitörler</h1></div>
+        </div>
+        <div class="monitor-list" id="fullMonitorList"></div>
+      </section>
+
+      <!-- Incidents Page -->
+      <section id="page-incidents" class="page">
+        <div class="page-header">
+          <div><h1 class="page-title">İncidentler</h1></div>
+        </div>
+        <div id="incidentList"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add Monitor Modal -->
+  <div class="modal-overlay" id="addModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Monitör Ekle</h2>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editId">
+        <div class="form-row">
+          <label class="form-label">Site Adı</label>
+          <input type="text" class="form-input" id="f-name" placeholder="Örn: Nulla IT">
+        </div>
+        <div class="form-row">
+          <label class="form-label">URL</label>
+          <input type="url" class="form-input" id="f-url" placeholder="https://nullait.com">
+        </div>
+        <div class="form-row-2">
+          <div class="form-row">
+            <label class="form-label">Kontrol Tipi</label>
+            <select class="form-input" id="f-type" onchange="toggleKeyword()">
+              <option value="http">HTTP/S</option>
+              <option value="keyword">Keyword</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Kontrol Sıklığı</label>
+            <select class="form-input" id="f-interval">
+              <option value="1">Her 1 dakika</option>
+              <option value="5" selected>Her 5 dakika</option>
+              <option value="10">Her 10 dakika</option>
+              <option value="30">Her 30 dakika</option>
+              <option value="60">Her saat</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" id="keywordRow" style="display:none">
+          <label class="form-label">Aranacak Kelime</label>
+          <input type="text" class="form-input" id="f-keyword" placeholder="Örn: Hoş Geldiniz">
+        </div>
+        <div class="form-row">
+          <label class="form-label">Bildirim E-postası (opsiyonel)</label>
+          <input type="email" class="form-input" id="f-email" placeholder="admin@sirketiniz.com">
+        </div>
+        <div class="form-row">
+          <label class="form-label">Webhook URL (opsiyonel)</label>
+          <input type="url" class="form-input" id="f-webhook" placeholder="https://hooks.slack.com/...">
+        </div>
+        <div id="formError" class="form-error" style="display:none"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeModal()">İptal</button>
+        <button class="btn-primary" onclick="saveMonitor()">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div class="modal-overlay" id="loginModal">
+    <div class="modal" style="max-width:360px">
+      <div class="modal-header">
+        <h2 class="modal-title">Admin Girişi</h2>
+        <button class="modal-close" onclick="closeLoginModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="form-label">Admin Şifresi</label>
+          <input type="password" class="form-input" id="adminPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+        </div>
+        <div id="loginError" class="form-error" style="display:none">Yanlış şifre.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" onclick="doLogin()">Giriş Yap</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

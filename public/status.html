@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Durumu — UptimeWatch</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0f1117;--bg2:#161b27;--bg3:#1e2535;--border:#2a3045;--text:#e8eaf0;--text2:#8892a4;--text3:#5a6478;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;--accent:#6ee7b7}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+    .wrap{max-width:720px;margin:0 auto;padding:48px 20px}
+    .logo{display:flex;align-items:center;gap:10px;margin-bottom:40px}
+    .logo-icon{font-size:24px;color:var(--accent)}
+    .logo-text{font-size:16px;font-weight:600}
+    .hero{margin-bottom:40px}
+    .hero-status{font-size:28px;font-weight:600;margin-bottom:8px;letter-spacing:-0.03em}
+    .hero-status.ok{color:var(--green)}
+    .hero-status.warn{color:var(--red)}
+    .hero-sub{font-size:13px;color:var(--text3);font-family:'JetBrains Mono',monospace}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:40px}
+    .stat{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px}
+    .stat-label{font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:var(--text3);margin-bottom:6px}
+    .stat-val{font-size:22px;font-weight:600;font-family:'JetBrains Mono',monospace}
+    .section-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:var(--text3);margin-bottom:12px}
+    .monitor-list{display:flex;flex-direction:column;gap:8px;margin-bottom:40px}
+    .mc{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px 18px;display:grid;grid-template-columns:10px 1fr auto auto;align-items:center;gap:14px}
+    .dot{width:8px;height:8px;border-radius:50%}
+    .dot.up{background:var(--green);box-shadow:0 0 0 3px #22c55e22}
+    .dot.down{background:var(--red);box-shadow:0 0 0 3px #ef444422;animation:blink 1.5s infinite}
+    .dot.paused{background:var(--text3)}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+    .mc-name{font-size:14px;font-weight:500}
+    .mc-url{font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mc-uptime{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text2);text-align:right}
+    .mc-uptime span{display:block;font-size:10px;color:var(--text3)}
+    .badge{font-size:11px;font-weight:500;padding:3px 10px;border-radius:20px}
+    .badge.up{background:#22c55e20;color:var(--green)}
+    .badge.down{background:#ef444420;color:var(--red)}
+    .badge.paused{background:var(--bg3);color:var(--text3)}
+    .incidents{margin-bottom:40px}
+    .inc-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin-bottom:8px}
+    .inc-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+    .inc-name{font-size:13px;font-weight:500}
+    .inc-badge{font-size:11px;padding:2px 8px;border-radius:20px}
+    .inc-badge.active{background:#ef444420;color:var(--red)}
+    .inc-badge.resolved{background:#22c55e20;color:var(--green)}
+    .inc-meta{font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace}
+    .footer{text-align:center;font-size:12px;color:var(--text3);padding:20px 0;border-top:1px solid var(--border)}
+    .empty{text-align:center;padding:30px;color:var(--text3);font-size:13px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><span class="logo-icon">◈</span><span class="logo-text">UptimeWatch</span></div>
+
+  <div class="hero">
+    <div class="hero-status" id="heroStatus">Yükleniyor...</div>
+    <div class="hero-sub" id="heroSub"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Monitör</div><div class="stat-val" id="s-total">—</div></div>
+    <div class="stat"><div class="stat-label">Ort. Uptime</div><div class="stat-val" id="s-uptime">—</div></div>
+    <div class="stat"><div class="stat-label">Ort. Yanıt</div><div class="stat-val" id="s-resp">—</div></div>
+  </div>
+
+  <div class="section-label">Servisler</div>
+  <div class="monitor-list" id="monList"></div>
+
+  <div class="section-label">Son İncidentler</div>
+  <div class="incidents" id="incList"><div class="empty">Kayıt bulunamadı</div></div>
+
+  <div class="footer">
+    Powered by <strong>UptimeWatch</strong> · <span id="footTime"></span>
+  </div>
+</div>
+<script>
+async function load(){
+  try{
+    const[sr,mr]=await Promise.all([
+      fetch('/api/stats').then(r=>r.json()),
+      fetch('/api/monitors').then(r=>r.json())
+    ]);
+    const{total,up,down,avg_uptime,avg_response,all_operational,recent_incidents}=sr;
+    const monitors=mr.monitors||[];
+
+    document.getElementById('heroStatus').textContent=all_operational?'✓ Tüm sistemler çalışıyor':`⚠ ${down} servis çevrimdışı`;
+    document.getElementById('heroStatus').className='hero-status '+(all_operational?'ok':'warn');
+    document.getElementById('heroSub').textContent='güncellendi: '+new Date().toLocaleString('tr-TR');
+    document.getElementById('s-total').textContent=total;
+    document.getElementById('s-uptime').textContent=(avg_uptime||0)+'%';
+    document.getElementById('s-resp').textContent=avg_response?(avg_response+'ms'):'—';
+    document.getElementById('footTime').textContent=new Date().toLocaleDateString('tr-TR');
+
+    document.getElementById('monList').innerHTML=monitors.map(m=>{
+      const sc=m.is_paused?'paused':(m.status||'pending');
+      const bl=m.is_paused?'Duraklatıldı':{up:'Çevrimiçi',down:'Çevrimdışı',pending:'Kontrol ediliyor'}[m.status]||m.status;
+      const up=(m.uptime_percentage!=null)?m.uptime_percentage.toFixed(2)+'%':'—';
+      return`<div class="mc">
+        <div class="dot ${sc}"></div>
+        <div><div class="mc-name">${esc(m.name)}</div><div class="mc-url">${esc(m.url)}</div></div>
+        <div class="mc-uptime">${up}<span>30g uptime</span></div>
+        <span class="badge ${sc}">${bl}</span>
+      </div>`;
+    }).join('');
+
+    const incs=recent_incidents||[];
+    document.getElementById('incList').innerHTML=incs.length
+      ?incs.map(i=>`<div class="inc-card">
+        <div class="inc-header">
+          <span class="inc-name">${esc(i.monitors?.name||'')}</span>
+          <span class="inc-badge ${i.is_resolved?'resolved':'active'}">${i.is_resolved?'Çözüldü':'Devam ediyor'}</span>
+        </div>
+        <div class="inc-meta">${new Date(i.started_at).toLocaleString('tr-TR')}${i.duration_minutes?' · '+i.duration_minutes+' dk':''}</div>
+      </div>`).join('')
+      :'<div class="empty">Aktif incident yok</div>';
+  }catch(e){console.error(e)}
+}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+load();
+setInterval(load,60000);
+</script>
+</body>
+</html>
