@@ -6,5 +6,5 @@
     "api/cron/run-checks.js": { "maxDuration": 180 },
     "api/monitors.js": { "maxDuration": 120 }
   },
-  "crons": [{ "path": "/api/cron/run-checks", "schedule": "* * * * *" }]
+  "crons": [{ "path": "/api/cron/run-checks", "schedule": "0 9 * * *" }]
 }

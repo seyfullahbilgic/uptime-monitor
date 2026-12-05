@@ -22,7 +22,7 @@ Panel [localhost:3000](http://localhost:3000), durum sayfası [localhost:3000/st
 
 1. Yeni Supabase veritabanında SQL Editor ile önce [şemayı](supabase/schema.sql), ardından [migrasyonu](supabase/migrations/001_release_readiness.sql) çalıştırın. UptimeWatch zaten kuruluysa yalnız migrasyonu çalıştırın. Migrasyon mevcut monitör ve geçmiş kayıtlarını korur. Eski monitörlerin yayın görünürlüğünü panelden ayrı ayrı etkinleştirin.
 2. Mevcut GitHub deposunu bir Vercel projesine bağlayın. Sunucu ortam değişkenlerine `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ADMIN_PASSWORD` ve `CRON_SECRET` ekleyin. SMTP için isteğe bağlı `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` ve `NOTIFY_FROM` değerlerini tanımlayın.
-3. Dağıtın. Depodaki dakikalık zamanlama Vercel Pro veya Enterprise gerektirir. Hobby planında `vercel.json` içindeki `crons` anahtarını kaldırın ve harici zamanlayıcıdan her dakika `GET /api/cron/run-checks` isteğini `Authorization: Bearer <CRON_SECRET>` başlığıyla gönderin.
+3. Dağıtın. Depo Vercel Hobby ile uyumlu günlük zamanlamayı korur. Dakikalık kontroller için Pro veya Enterprise planında `vercel.json` içindeki zamanlamayı `* * * * *` yapın. Hobby planında dakikalık kontroller için harici zamanlayıcıdan her dakika `GET /api/cron/run-checks` isteğini `Authorization: Bearer <CRON_SECRET>` başlığıyla gönderin.
 
 [Vercel cron yapılandırması](https://vercel.com/docs/schedules/cron-jobs)
 
