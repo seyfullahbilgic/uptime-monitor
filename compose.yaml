@@ -17,7 +17,7 @@ services:
     networks: [default, database]
     depends_on: [rest]
   rest:
-    image: postgrest/postgrest:v14.18
+    image: postgrest/postgrest:v16.6
     restart: unless-stopped
     environment:
       PGRST_DB_URI: "host=db port=5432 dbname=uptimewatch user=uptimewatch_api"
