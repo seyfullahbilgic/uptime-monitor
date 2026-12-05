@@ -1,0 +1,40 @@
+services:
+  app:
+    environment:
+      RUN_SCHEDULER: "false"
+      SMTP_HOST: mail
+      SMTP_PORT: 1025
+      NOTIFY_FROM: uptimewatch@example.test
+    networks: [fixture]
+  target:
+    image: node:22-bookworm-slim
+    command: ["node", "/fixture.js"]
+    volumes:
+      - ./test/fixture.cjs:/fixture.js:ro
+    networks:
+      fixture:
+        ipv4_address: 93.184.215.2
+  mail:
+    image: public.ecr.aws/supabase/mailpit:v1.31.3
+    networks: [fixture]
+  tests:
+    image: node:22-bookworm-slim
+    command: ["node", "--test", "test/integration.test.js"]
+    working_dir: /src
+    environment:
+      TEST_APP: http://app:3000
+      TEST_TARGET: http://93.184.215.2:8080
+      TEST_MAIL: http://mail:8025
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      CRON_SECRET: ${CRON_SECRET}
+    volumes:
+      - ./test:/src/test:ro
+    networks: [fixture]
+networks:
+  default:
+    internal: true
+  fixture:
+    internal: true
+    ipam:
+      config:
+        - subnet: 93.184.215.0/28

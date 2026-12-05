@@ -119,19 +119,20 @@
             </select>
           </div>
           <div class="form-row">
-            <label class="form-label">Kontrol Sıklığı</label>
-            <select class="form-input" id="f-interval">
-              <option value="1">Her 1 dakika</option>
-              <option value="5" selected>Her 5 dakika</option>
-              <option value="10">Her 10 dakika</option>
-              <option value="30">Her 30 dakika</option>
-              <option value="60">Her saat</option>
-            </select>
+            <label class="form-label" for="f-interval">Kontrol Sıklığı (dakika)</label>
+            <input type="number" min="1" max="1440" value="5" class="form-input" id="f-interval">
           </div>
         </div>
         <div class="form-row" id="keywordRow" style="display:none">
           <label class="form-label">Aranacak Kelime</label>
           <input type="text" class="form-input" id="f-keyword" placeholder="Örn: Hoş Geldiniz">
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="f-timeout">Zaman aşımı (saniye)</label>
+          <input type="number" min="1" max="60" value="30" class="form-input" id="f-timeout">
+        </div>
+        <div class="form-row">
+          <label class="form-label"><input type="checkbox" id="f-public"> Durum sayfasında yayınla</label>
         </div>
         <div class="form-row">
           <label class="form-label">Bildirim E-postası (opsiyonel)</label>

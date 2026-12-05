@@ -1,139 +1,95 @@
-import { supabase } from '../_supabase.js';
-import { checkMonitor, saveCheck } from '../_checker.js';
+import { database, unwrap } from '../lib/supabase.js';
+import { runCheck } from '../lib/checker.js';
+import { authorizeRead } from '../lib/auth.js';
+import { destination } from '../lib/http.js';
 
-function isAdmin(req) {
-  const token = req.headers['x-admin-token'] || req.query?.token;
-  return token === process.env.ADMIN_PASSWORD;
+const publicFields = 'id,name,type,status,is_paused,last_checked_at,last_status_change_at,uptime_percentage,avg_response_time,interval_minutes,created_at';
+const incidentFields = 'id,monitor_id,started_at,resolved_at,duration_minutes,is_resolved';
+const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function monitorInput(body, creating) {
+  const { name, url, type, keyword, interval_minutes, timeout_seconds, notify_email, notify_webhook, is_public } = body;
+  if ((creating || name !== undefined) && (typeof name !== 'string' || !name.trim() || name.length > 200)) throw Error();
+  if (creating || url !== undefined) destination(url);
+  if (notify_webhook != null) destination(notify_webhook);
+  if (type !== undefined && !['http', 'keyword', 'ping'].includes(type)) throw Error();
+  if (keyword != null && (typeof keyword !== 'string' || keyword.length > 1024)) throw Error();
+  if (type === 'keyword' && !keyword) throw Error();
+  if (notify_email != null && (typeof notify_email !== 'string' || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(notify_email))) throw Error();
+  if (is_public !== undefined && typeof is_public !== 'boolean') throw Error();
+  for (const [value, max] of [[timeout_seconds, 60], [interval_minutes, 1440]]) {
+    if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > max)) throw Error();
+  }
+  return { name, url, type, keyword, interval_minutes, timeout_seconds, notify_email, notify_webhook, is_public };
+}
+
+async function readMonitors(db, res, id, admin) {
+  let selection = db.from('monitors').select(admin ? '*' : publicFields);
+  if (!admin) selection = selection.eq('is_public', true);
+  if (!id) return res.json({ monitors: unwrap(await selection.order('created_at')) });
+
+  const monitor = unwrap(await selection.eq('id', id).maybeSingle());
+  if (!monitor) return res.status(404).json({ error: 'Monitör bulunamadı' });
+  const [checks, incidents, ratio7, ratio30] = (await Promise.all([
+    db.from('checks').select(admin ? 'status,response_time,checked_at,error' : 'status,response_time,checked_at')
+      .eq('monitor_id', id).gte('checked_at', new Date(Date.now() - 86400000).toISOString())
+      .order('checked_at', { ascending: false }).limit(288),
+    db.from('incidents').select(admin ? '*' : incidentFields).eq('monitor_id', id)
+      .order('started_at', { ascending: false }).limit(10),
+    db.rpc('get_uptime_ratio', { p_monitor_id: id, p_days: 7 }),
+    db.rpc('get_uptime_ratio', { p_monitor_id: id, p_days: 30 })
+  ])).map(unwrap);
+  return res.json({ monitor, checks, incidents, uptime_7d: ratio7, uptime_30d: ratio30 });
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-token');
-  if (req.method === 'OPTIONS') return res.status(200).end();
-
-  const { method, query, body } = req;
-
-  // GET /api/monitors — tüm monitörler (herkese açık)
-  if (method === 'GET' && !query.id) {
-    const { data, error } = await supabase
-      .from('monitors')
-      .select('id, name, url, type, status, is_paused, last_checked_at, last_status_change_at, uptime_percentage, avg_response_time, interval_minutes, created_at')
-      .order('created_at', { ascending: true });
-
-    if (error) return res.status(500).json({ error: error.message });
-    return res.json({ monitors: data });
+  const admin = authorizeRead(req, res);
+  if (admin === null) return;
+  const { id, action } = req.query || {};
+  const { method } = req;
+  if (method !== 'GET' && !admin) return res.status(401).json({ error: 'Yetkisiz' });
+  if (id !== undefined && (typeof id !== 'string' || !idPattern.test(id))) {
+    return res.status(400).json({ error: 'Geçersiz monitör kimliği' });
   }
+  try {
+    const db = database();
+    const table = () => db.from('monitors');
+    if (method === 'GET') return await readMonitors(db, res, id, admin);
 
-  // GET /api/monitors?id=xxx — tek monitör detayı
-  if (method === 'GET' && query.id) {
-    const { data: monitor } = await supabase
-      .from('monitors')
-      .select('*')
-      .eq('id', query.id)
-      .single();
-
-    if (!monitor) return res.status(404).json({ error: 'Monitör bulunamadı' });
-
-    // Son 24 saatlik checkler (grafik için)
-    const { data: checks } = await supabase
-      .from('checks')
-      .select('status, response_time, checked_at, error')
-      .eq('monitor_id', query.id)
-      .gte('checked_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
-      .order('checked_at', { ascending: false })
-      .limit(288);
-
-    // Son incidentler
-    const { data: incidents } = await supabase
-      .from('incidents')
-      .select('*')
-      .eq('monitor_id', query.id)
-      .order('started_at', { ascending: false })
-      .limit(10);
-
-    // 7 ve 30 günlük uptime
-    const [r7, r30] = await Promise.all([
-      supabase.rpc('get_uptime_ratio', { p_monitor_id: query.id, p_days: 7 }),
-      supabase.rpc('get_uptime_ratio', { p_monitor_id: query.id, p_days: 30 })
-    ]);
-
-    return res.json({
-      monitor,
-      checks: checks || [],
-      incidents: incidents || [],
-      uptime_7d: r7.data || 0,
-      uptime_30d: r30.data || 0
-    });
-  }
-
-  // Yazma işlemleri admin gerektirir
-  if (!isAdmin(req)) {
-    return res.status(401).json({ error: 'Yetkisiz. Admin token gerekli.' });
-  }
-
-  // POST /api/monitors — yeni monitör ekle
-  if (method === 'POST') {
-    const { name, url, type = 'http', keyword, interval_minutes = 5, timeout_seconds = 30, notify_email, notify_webhook } = body;
-    if (!name || !url) return res.status(400).json({ error: 'name ve url zorunlu' });
-
-    const { data, error } = await supabase
-      .from('monitors')
-      .insert({ name, url, type, keyword, interval_minutes, timeout_seconds, notify_email, notify_webhook })
-      .select()
-      .single();
-
-    if (error) return res.status(500).json({ error: error.message });
-
-    // Hemen bir kontrol yap
-    const result = await checkMonitor(data);
-    await saveCheck(data, result);
-
-    return res.status(201).json({ monitor: data });
-  }
-
-  // PUT /api/monitors?id=xxx — güncelle
-  if (method === 'PUT' && query.id) {
-    const { name, url, type, keyword, interval_minutes, timeout_seconds, notify_email, notify_webhook } = body;
-    const { data, error } = await supabase
-      .from('monitors')
-      .update({ name, url, type, keyword, interval_minutes, timeout_seconds, notify_email, notify_webhook, updated_at: new Date().toISOString() })
-      .eq('id', query.id)
-      .select()
-      .single();
-
-    if (error) return res.status(500).json({ error: error.message });
-    return res.json({ monitor: data });
-  }
-
-  // PATCH /api/monitors?id=xxx&action=pause|resume|check
-  if (method === 'PATCH' && query.id) {
-    const { action } = query;
-
-    if (action === 'pause' || action === 'resume') {
-      const { data } = await supabase
-        .from('monitors')
-        .update({ is_paused: action === 'pause', updated_at: new Date().toISOString() })
-        .eq('id', query.id)
-        .select()
-        .single();
-      return res.json({ monitor: data });
+    if (method === 'POST' || (method === 'PUT' && id)) {
+      let input;
+      try {
+        input = monitorInput(req.body, method === 'POST');
+      } catch {
+        return res.status(400).json({ error: 'Geçersiz monitör ayarları' });
+      }
+      if (method === 'POST') {
+        const monitor = unwrap(await table().insert(input).select().single());
+        // A failed immediate check can be retried by the scheduler.
+        await runCheck(monitor).catch(() => console.error('İlk kontrol kaydedilemedi', monitor.id));
+        return res.status(201).json({ monitor: unwrap(await table().select('*').eq('id', monitor.id).single()) });
+      }
+      const monitor = unwrap(await table().update({ ...input, updated_at: new Date().toISOString() })
+        .eq('id', id).select().maybeSingle());
+      if (monitor) return res.json({ monitor });
+    } else if (method === 'PATCH' && id && ['pause', 'resume', 'check'].includes(action)) {
+      if (action === 'check') {
+        const monitor = unwrap(await table().select('*').eq('id', id).maybeSingle());
+        if (monitor) return res.json({ result: await runCheck(monitor) });
+      } else {
+        const monitor = unwrap(await table()
+          .update({ is_paused: action === 'pause', updated_at: new Date().toISOString() })
+          .eq('id', id).select().maybeSingle());
+        if (monitor) return res.json({ monitor });
+      }
+    } else if (method === 'DELETE' && id) {
+      unwrap(await table().delete().eq('id', id));
+      return res.json({ success: true });
+    } else {
+      return res.status(405).end();
     }
-
-    if (action === 'check') {
-      const { data: monitor } = await supabase.from('monitors').select('*').eq('id', query.id).single();
-      if (!monitor) return res.status(404).json({ error: 'Monitör bulunamadı' });
-      const result = await checkMonitor(monitor);
-      await saveCheck(monitor, result);
-      return res.json({ result });
-    }
+    return res.status(404).json({ error: 'Monitör bulunamadı' });
+  } catch {
+    return res.status(500).json({ error: 'Monitör işlemi başarısız' });
   }
-
-  // DELETE /api/monitors?id=xxx
-  if (method === 'DELETE' && query.id) {
-    await supabase.from('monitors').delete().eq('id', query.id);
-    return res.json({ success: true });
-  }
-
-  return res.status(405).json({ error: 'Method not allowed' });
 }

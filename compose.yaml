@@ -1,0 +1,53 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
+      LOCAL_POSTGREST_URL: http://rest:3000
+      RUN_SCHEDULER: "true"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      NOTIFY_FROM: ${NOTIFY_FROM:-}
+    networks: [default, database]
+    depends_on: [rest]
+  rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: "host=db port=5432 dbname=uptimewatch user=uptimewatch_api"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: service_role
+      PGRST_DB_MAX_ROWS: 10000
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: uptimewatch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./supabase/compose-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+      - ./supabase/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./supabase/migrations/001_release_readiness.sql:/docker-entrypoint-initdb.d/02-migration.sql:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d uptimewatch"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+networks:
+  database:
+    internal: true
+volumes:
+  pgdata:

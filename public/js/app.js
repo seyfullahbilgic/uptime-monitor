@@ -1,16 +1,20 @@
 const API = '';
 let monitors = [];
-let adminToken = localStorage.getItem('uw_admin') || null;
+let adminToken = null;
+localStorage.removeItem('uw_admin');
 let isAdmin = false;
 let autoRefreshTimer = null;
 
 // ── Init ──────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  if (adminToken) checkAdminToken();
   loadAll();
   setupNav();
   startAutoRefresh();
 });
+
+function adminOptions() {
+  return adminToken ? { headers: { 'x-admin-token': adminToken } } : {};
+}
 
 function startAutoRefresh() {
   if (autoRefreshTimer) clearInterval(autoRefreshTimer);
@@ -42,7 +46,7 @@ async function loadAll() {
 
 async function loadStats() {
   try {
-    const res = await fetch(`${API}/api/stats`);
+    const res = await fetch(`${API}/api/stats`, adminOptions());
     const data = await res.json();
     document.getElementById('st-total').textContent = data.total;
     document.getElementById('st-up').textContent = data.up;
@@ -60,7 +64,7 @@ async function loadStats() {
 
 async function loadMonitors() {
   try {
-    const res = await fetch(`${API}/api/monitors`);
+    const res = await fetch(`${API}/api/monitors`, adminOptions());
     const data = await res.json();
     monitors = data.monitors || [];
     renderMonitorList('dashMonitorList', monitors, true);
@@ -94,7 +98,7 @@ function monitorCard(m, compact) {
     ? 'bu durumda ' + timeAgo(m.last_status_change_at)
     : '';
 
-  const uptime = m.uptime_percentage != null ? m.uptime_percentage.toFixed(2) + '%' : '—';
+  const uptime = m.uptime_percentage != null ? Number(m.uptime_percentage).toFixed(2) + '%' : '—';
   const ping = m.avg_response_time ? m.avg_response_time + 'ms' : '—';
 
   const bars = compact ? '' : `<div class="uptime-bars" title="Son kontroller">
@@ -105,7 +109,7 @@ function monitorCard(m, compact) {
     <button onclick="event.stopPropagation(); manualCheck('${m.id}')">Şimdi Kontrol Et</button>
     <button onclick="event.stopPropagation(); editMonitor('${m.id}')">Düzenle</button>
     <button onclick="event.stopPropagation(); togglePause('${m.id}', ${m.is_paused})">${m.is_paused ? 'Devam Et' : 'Duraklat'}</button>
-    <button class="danger" onclick="event.stopPropagation(); deleteMonitor('${m.id}', '${escHtml(m.name)}')">Sil</button>
+    <button class="danger" onclick="event.stopPropagation(); deleteMonitor('${m.id}')">Sil</button>
   </div>` : '';
 
   return `<div class="monitor-card ${m.status === 'down' ? 'is-down' : ''} ${m.is_paused ? 'is-paused' : ''}" onclick="openDetail('${m.id}')">
@@ -113,7 +117,7 @@ function monitorCard(m, compact) {
       <div class="status-dot ${statusCls}"></div>
       <div class="mc-info">
         <div class="mc-name">${escHtml(m.name)}</div>
-        <div class="mc-url">${escHtml(m.url)}</div>
+        <div class="mc-url">${escHtml(m.url || '')}</div>
       </div>
       <div class="mc-badge ${statusCls}">${badgeLabel}</div>
       <div class="mc-uptime">${uptime}<span>30g uptime</span></div>
@@ -127,24 +131,24 @@ function monitorCard(m, compact) {
 // ── Monitor Detail ────────────────────────────────
 async function openDetail(id) {
   try {
-    const res = await fetch(`${API}/api/monitors?id=${id}`);
+    const res = await fetch(`${API}/api/monitors?id=${id}`, adminOptions());
     const data = await res.json();
     const m = data.monitor;
     // Basit bir alert yerine bir sonraki geliştirmede modal açılabilir
-    alert(`${m.name}\n${m.url}\nDurum: ${m.status}\nUptime 7g: ${data.uptime_7d}%\nUptime 30g: ${data.uptime_30d}%\nOrtalama yanıt: ${m.avg_response_time}ms`);
+    alert(`${m.name}\n${m.url || ''}\nDurum: ${m.status}\nUptime 7g: ${data.uptime_7d}%\nUptime 30g: ${data.uptime_30d}%\nOrtalama yanıt: ${m.avg_response_time}ms`);
   } catch(e) {}
 }
 
 // ── Incidents ─────────────────────────────────────
 async function loadIncidents() {
   try {
-    const res = await fetch(`${API}/api/monitors`);
+    const res = await fetch(`${API}/api/monitors`, adminOptions());
     const { monitors: mons } = await res.json();
 
     // Tüm monitörlerin incidentlerini çek
     const allIncidents = [];
     for (const m of mons.slice(0, 20)) {
-      const r = await fetch(`${API}/api/monitors?id=${m.id}`);
+      const r = await fetch(`${API}/api/monitors?id=${m.id}`, adminOptions());
       const d = await r.json();
       (d.incidents || []).forEach(inc => {
         allIncidents.push({ ...inc, monitor_name: m.name, monitor_url: m.url });
@@ -191,7 +195,8 @@ async function togglePause(id, isPaused) {
   await loadAll();
 }
 
-async function deleteMonitor(id, name) {
+async function deleteMonitor(id) {
+  const name = monitors.find(monitor => monitor.id === id)?.name || '';
   if (!confirm(`"${name}" monitörünü silmek istiyor musunuz?`)) return;
   await fetch(`${API}/api/monitors?id=${id}`, {
     method: 'DELETE',
@@ -205,6 +210,10 @@ function editMonitor(id) {
   if (!m) return;
   document.getElementById('editId').value = m.id;
   document.getElementById('f-name').value = m.name;
+  document.getElementById('f-keyword').value = m.keyword || '';
+  document.getElementById('f-timeout').value = m.timeout_seconds;
+  document.getElementById('f-public').checked = m.is_public;
+  document.getElementById('formError').style.display = 'none';
   document.getElementById('f-url').value = m.url;
   document.getElementById('f-type').value = m.type || 'http';
   document.getElementById('f-interval').value = m.interval_minutes || 5;
@@ -219,6 +228,8 @@ function editMonitor(id) {
 function openAddMonitor() {
   document.getElementById('editId').value = '';
   document.getElementById('f-name').value = '';
+  document.getElementById('f-timeout').value = 30;
+  document.getElementById('f-public').checked = false;
   document.getElementById('f-url').value = '';
   document.getElementById('f-type').value = 'http';
   document.getElementById('f-interval').value = '5';
@@ -243,6 +254,8 @@ async function saveMonitor() {
     url: document.getElementById('f-url').value.trim(),
     type: document.getElementById('f-type').value,
     keyword: document.getElementById('f-keyword').value.trim() || null,
+    timeout_seconds: Number(document.getElementById('f-timeout').value),
+    is_public: document.getElementById('f-public').checked,
     interval_minutes: parseInt(document.getElementById('f-interval').value),
     notify_email: document.getElementById('f-email').value.trim() || null,
     notify_webhook: document.getElementById('f-webhook').value.trim() || null
@@ -289,12 +302,8 @@ async function doLogin() {
   const res = await fetch(`${API}/api/monitors`, {
     headers: { 'x-admin-token': pass }
   });
-  // Admin token'ı test etmek için silme isteği atıyoruz (atacağımız için boş id)
-  // Gerçek doğrulama: sunucu tarafı ADMIN_PASSWORD env ile karşılaştırır
-  // Burada sadece local store ediyoruz, sunucu her istekte kontrol eder
-  if (res.ok || res.status === 404) {
+  if (pass && res.ok) {
     adminToken = pass;
-    localStorage.setItem('uw_admin', pass);
     isAdmin = true;
     document.getElementById('loginLabel').textContent = 'Admin ✓';
     document.getElementById('adminSection').style.display = 'block';
@@ -307,16 +316,9 @@ async function doLogin() {
   }
 }
 
-async function checkAdminToken() {
-  isAdmin = true;
-  document.getElementById('loginLabel').textContent = 'Admin ✓';
-  document.getElementById('adminSection').style.display = 'block';
-}
-
 function logout() {
   adminToken = null;
   isAdmin = false;
-  localStorage.removeItem('uw_admin');
   document.getElementById('loginLabel').textContent = 'Admin Girişi';
   document.getElementById('adminSection').style.display = 'none';
   loadAll();
