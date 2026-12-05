@@ -79,11 +79,13 @@
 <script>
 async function load(){
   try{
-    const[sr,mr]=await Promise.all([
-      fetch('/api/stats').then(r=>r.json()),
-      fetch('/api/monitors').then(r=>r.json())
+    const responses=await Promise.all([
+      fetch('/api/stats'),
+      fetch('/api/monitors')
     ]);
-    const{total,up,down,avg_uptime,avg_response,all_operational,recent_incidents}=sr;
+    if(responses.some(response=>!response.ok)) throw new Error('Durum bilgisi alınamadı');
+    const[sr,mr]=await Promise.all(responses.map(response=>response.json()));
+    const{total,down,avg_uptime,avg_response,all_operational,recent_incidents}=sr;
     const monitors=mr.monitors||[];
 
     document.getElementById('heroStatus').textContent=all_operational?'✓ Tüm sistemler çalışıyor':`⚠ ${down} servis çevrimdışı`;
@@ -97,10 +99,10 @@ async function load(){
     document.getElementById('monList').innerHTML=monitors.map(m=>{
       const sc=m.is_paused?'paused':(m.status||'pending');
       const bl=m.is_paused?'Duraklatıldı':{up:'Çevrimiçi',down:'Çevrimdışı',pending:'Kontrol ediliyor'}[m.status]||m.status;
-      const up=(m.uptime_percentage!=null)?m.uptime_percentage.toFixed(2)+'%':'—';
+      const up=(m.uptime_percentage!=null)?Number(m.uptime_percentage).toFixed(2)+'%':'—';
       return`<div class="mc">
         <div class="dot ${sc}"></div>
-        <div><div class="mc-name">${esc(m.name)}</div><div class="mc-url">${esc(m.url)}</div></div>
+        <div><div class="mc-name">${esc(m.name)}</div></div>
         <div class="mc-uptime">${up}<span>30g uptime</span></div>
         <span class="badge ${sc}">${bl}</span>
       </div>`;
@@ -116,7 +118,11 @@ async function load(){
         <div class="inc-meta">${new Date(i.started_at).toLocaleString('tr-TR')}${i.duration_minutes?' · '+i.duration_minutes+' dk':''}</div>
       </div>`).join('')
       :'<div class="empty">Aktif incident yok</div>';
-  }catch(e){console.error(e)}
+  }catch(e){
+    console.error(e);
+    document.getElementById('heroStatus').textContent='Durum bilgisi alınamadı';
+    document.getElementById('heroStatus').className='hero-status warn';
+  }
 }
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 load();

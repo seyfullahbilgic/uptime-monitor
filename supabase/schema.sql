@@ -73,17 +73,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- RLS (Row Level Security) - herkese açık okuma, sadece API yazabilir
+-- RLS (Row Level Security)
 ALTER TABLE monitors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE checks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incidents ENABLE ROW LEVEL SECURITY;
-
--- Okuma herkese açık (status page için)
-CREATE POLICY "monitors_public_read" ON monitors FOR SELECT USING (true);
-CREATE POLICY "checks_public_read" ON checks FOR SELECT USING (true);
-CREATE POLICY "incidents_public_read" ON incidents FOR SELECT USING (true);
-
--- Yazma sadece service_role key ile (API)
-CREATE POLICY "monitors_service_write" ON monitors FOR ALL USING (auth.role() = 'service_role');
-CREATE POLICY "checks_service_write" ON checks FOR ALL USING (auth.role() = 'service_role');
-CREATE POLICY "incidents_service_write" ON incidents FOR ALL USING (auth.role() = 'service_role');

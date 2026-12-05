@@ -1,23 +1,10 @@
 {
   "version": 2,
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/(.*)", "destination": "/public/$1" }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron/run-checks",
-      "schedule": "0 9 * * *"
-    }
-  ],
-  "env": {
-    "SUPABASE_URL": "@supabase_url",
-    "SUPABASE_SERVICE_KEY": "@supabase_service_key",
-    "ADMIN_PASSWORD": "@admin_password",
-    "SMTP_HOST": "@smtp_host",
-    "SMTP_PORT": "@smtp_port",
-    "SMTP_USER": "@smtp_user",
-    "SMTP_PASS": "@smtp_pass",
-    "NOTIFY_FROM": "@notify_from"
-  }
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/cron/run-checks.js": { "maxDuration": 180 },
+    "api/monitors.js": { "maxDuration": 120 }
+  },
+  "crons": [{ "path": "/api/cron/run-checks", "schedule": "0 9 * * *" }]
 }
